@@ -40,6 +40,24 @@ jobs:
         working-directory: qfield
         run: triplet=arm64-android ./scripts/build.sh
 
+      - name: Diagnose dependency build failure
+        if: failure()
+        shell: bash
+        run: |
+          echo "=== Arrow build output ==="
+          for f in \
+            qfield/build-arm64-android/_deps/vcpkg-src/buildtrees/arrow/install-arm64-android-rel-out.log \
+            qfield/build-arm64-android/_deps/vcpkg-src/buildtrees/arrow/install-arm64-android-rel-err.log \
+            qfield/build-arm64-android/_deps/vcpkg-src/buildtrees/arrow/config-arm64-android-rel-out.log \
+            qfield/build-arm64-android/_deps/vcpkg-src/buildtrees/arrow/config-arm64-android-rel-err.log; do
+            if [ -f "$f" ]; then
+              echo "===== $f ====="
+              tail -n 220 "$f"
+            fi
+          done
+          echo "=== Matching Arrow error logs ==="
+          find qfield/build-arm64-android -type f -path '*buildtrees/arrow/*' \( -name '*out.log' -o -name '*err.log' \) -print | head -40
+
       - name: Collect APK output
         shell: bash
         run: |
