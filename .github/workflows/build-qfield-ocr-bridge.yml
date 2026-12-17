@@ -27,7 +27,7 @@ jobs:
 
       - name: Validate and apply OCR bridge patch
         run: |
-          git -C qfield apply --check qfield-4.4.1-ocr-bridge.patch
+          git -C qfield apply --check ../qfield-4.4.1-ocr-bridge.patch
           git -C qfield apply ../qfield-4.4.1-ocr-bridge.patch
 
       - name: Make Docker script non-interactive
