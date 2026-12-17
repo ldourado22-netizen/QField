@@ -1,0 +1,50 @@
+name: Build QField OCR bridge (Android arm64)
+
+on:
+  push:
+    branches:
+      - ocr-bridge-v4.4.1
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 360
+    steps:
+      - name: Checkout QField source
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Apply OCR bridge patch
+        run: git apply qfield-4.4.1-ocr-bridge.patch
+
+      - name: Make Docker script non-interactive
+        run: sed -i 's/docker run -it --rm/docker run --rm/g' scripts/build.sh
+
+      - name: Build QField APK
+        run: triplet=arm64-android ./scripts/build.sh
+
+      - name: Collect APK output
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          DEBUG_APK="$(find build-arm64-android -type f -path '*/outputs/apk/debug/*.apk' -print -quit)"
+          if [ -z "$DEBUG_APK" ]; then
+            echo "APK debug não encontrado. APKs produzidos, se houver:"
+            find build-arm64-android -type f -name '*.apk' -print || true
+            echo "Confira os logs da etapa Build QField APK."
+            exit 1
+          fi
+          cp "$DEBUG_APK" artifacts/QField-OCR-Bridge-arm64-debug.apk
+          ls -lh artifacts
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: QField-OCR-Bridge-Android-arm64-debug
+          path: artifacts/*.apk
+          if-no-files-found: error
+          retention-days: 14
