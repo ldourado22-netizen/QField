@@ -30,9 +30,11 @@ jobs:
           git -C qfield apply --check ../qfield-4.4.1-ocr-bridge.patch
           git -C qfield apply ../qfield-4.4.1-ocr-bridge.patch
 
-      - name: Make Docker script non-interactive
+      - name: Prepare Docker build for current Android SDK packages
         working-directory: qfield
-        run: sed -i 's/docker run -it --rm/docker run --rm/g' scripts/build.sh
+        run: |
+          sed -i 's/docker run -it --rm/docker run --rm/g' scripts/build.sh
+          sed -i 's/"tools" //' .docker/android_dev/Dockerfile
 
       - name: Build QField APK
         working-directory: qfield
