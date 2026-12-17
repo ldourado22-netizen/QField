@@ -35,6 +35,24 @@ jobs:
         run: |
           sed -i 's/docker run -it --rm/docker run --rm/g' scripts/build.sh
           sed -i 's/"tools" //' .docker/android_dev/Dockerfile
+          python3 - <<'PY'
+          from pathlib import Path
+          p = Path("vcpkg/ports/arrow/portfile.cmake")
+          s = p.read_text()
+          marker = 'if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_MINGW)'
+          addition = '''if(VCPKG_TARGET_IS_ANDROID)
+              # Avoid the NDK 28 Clang 19 crash compiling Arrow SVE runtime kernels.
+              list(APPEND FEATURE_OPTIONS "-DARROW_RUNTIME_SIMD_LEVEL=NONE")
+          endif()
+
+          '''
+          if addition not in s:
+              if marker not in s:
+                  raise SystemExit("Could not locate Arrow portfile insertion point")
+              s = s.replace(marker, addition + marker, 1)
+              p.write_text(s)
+          print("Arrow Android runtime SVE disabled; default ARM NEON remains enabled.")
+          PY
 
       - name: Build QField APK
         working-directory: qfield
