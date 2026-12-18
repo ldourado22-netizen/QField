@@ -1,5 +1,5 @@
 diff --git a/platform/android/src/ch/opengis/qfield/QFieldActivity.java b/platform/android/src/ch/opengis/qfield/QFieldActivity.java
-index e245f50..0d7a33f 100644
+index e245f50..d1999f5 100644
 --- a/platform/android/src/ch/opengis/qfield/QFieldActivity.java
 +++ b/platform/android/src/ch/opengis/qfield/QFieldActivity.java
 @@ -111,6 +111,7 @@ public class QFieldActivity extends QtActivity {
@@ -10,38 +10,40 @@ index e245f50..0d7a33f 100644
  
      private SharedPreferences sharedPreferences;
      private SharedPreferences.Editor sharedPreferenceEditor;
-@@ -129,6 +130,11 @@ public class QFieldActivity extends QtActivity {
+@@ -129,6 +130,12 @@ public class QFieldActivity extends QtActivity {
      public static native void resourceReceived(String path);
      public static native void resourceOpened(String path);
      public static native void resourceCanceled(String message);
-+    public static native void ocrResult(String requestId, String text, String photoPath, String errorMessage);
++    public static native void ocrResult(String requestId, String text, String photoPath, String facadePhotoPath, String errorMessage);
 +
 +    private String pendingOcrRequestId;
 +    private String pendingOcrProjectHome;
 +    private String pendingOcrRelativePhotoPath;
++    private String pendingOcrRelativeFacadePhotoPath;
  
      private Intent projectIntent;
      private Intent qfieldIntent;
-@@ -200,6 +206,109 @@ public class QFieldActivity extends QtActivity {
+@@ -200,6 +207,110 @@ public class QFieldActivity extends QtActivity {
          }
      }
  
 +    /** Starts the separate OCR application for an Activity Result. */
-+    public void startOcr(String requestId, String projectHome, String relativePhotoPath) {
-+        if (requestId == null || requestId.isEmpty() || projectHome == null || relativePhotoPath == null) {
-+            ocrResult(requestId == null ? "" : requestId, "", "", "Dados da solicitação OCR inválidos.");
++    public void startOcr(String requestId, String projectHome, String relativePhotoPath, String relativeFacadePhotoPath) {
++        if (requestId == null || requestId.isEmpty() || projectHome == null || relativePhotoPath == null || relativeFacadePhotoPath == null) {
++            ocrResult(requestId == null ? "" : requestId, "", "", "", "Dados da solicitação OCR inválidos.");
 +            return;
 +        }
 +        pendingOcrRequestId = requestId;
 +        pendingOcrProjectHome = projectHome;
 +        pendingOcrRelativePhotoPath = relativePhotoPath;
++        pendingOcrRelativeFacadePhotoPath = relativeFacadePhotoPath;
 +        Intent intent = new Intent(Intent.ACTION_VIEW,
 +            Uri.parse("qfieldembasa://ocr?requestId=" + Uri.encode(requestId)));
 +        try {
 +            startActivityForResult(intent, OCR_EXTERNAL_RESULT);
 +        } catch (ActivityNotFoundException e) {
 +            clearPendingOcr();
-+            ocrResult(requestId, "", "", "O app QField_Embasa OCR não está instalado.");
++            ocrResult(requestId, "", "", "", "O app QField_Embasa OCR não está instalado.");
 +        }
 +    }
 +
@@ -49,90 +51,90 @@ index e245f50..0d7a33f 100644
 +        pendingOcrRequestId = null;
 +        pendingOcrProjectHome = null;
 +        pendingOcrRelativePhotoPath = null;
++        pendingOcrRelativeFacadePhotoPath = null;
++    }
++
++    /** Copies a FileProvider URI to a validated project-relative destination. */
++    private String copyOcrPhoto(Uri photoUri, String relativePath, String folderLabel) throws IOException {
++        if (!"content".equals(photoUri.getScheme())) {
++            throw new IOException("A foto não foi devolvida por uma URI content:// segura.");
++        }
++        String authority = photoUri.getAuthority();
++        if (!"br.com.embasa.qfieldocr.ocrfiles".equals(authority) &&
++            !"br.com.embasa.qfieldocr.debug.ocrfiles".equals(authority)) {
++            throw new IOException("A foto não veio do FileProvider do app OCR esperado.");
++        }
++        File root = new File(pendingOcrProjectHome).getCanonicalFile();
++        String relative = relativePath.replace('\\', '/');
++        if (relative.startsWith("/") || relative.isEmpty()) {
++            throw new IOException("O caminho relativo da foto é inválido.");
++        }
++        for (String part : relative.split("/")) {
++            if (part.equals("..") || part.isEmpty()) {
++                throw new IOException("O caminho relativo da foto é inválido.");
++            }
++        }
++        File destination = new File(root, relative).getCanonicalFile();
++        if (!destination.getPath().startsWith(root.getPath() + File.separator)) {
++            throw new IOException("O caminho da foto saiu da pasta do projeto.");
++        }
++        File parent = destination.getParentFile();
++        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
++            throw new IOException("Não foi possível criar a pasta " + folderLabel + ".");
++        }
++        File temporary = new File(parent, destination.getName() + ".part");
++        try {
++            try (InputStream input = getContentResolver().openInputStream(photoUri);
++                 OutputStream output = new FileOutputStream(temporary)) {
++                if (input == null) throw new IOException("Não foi possível ler a foto devolvida pelo app OCR.");
++                byte[] buffer = new byte[8192];
++                int length;
++                while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
++            }
++            if (temporary.length() == 0) throw new IOException("A foto recebida está vazia.");
++            if (destination.exists() && !destination.delete()) throw new IOException("Não foi possível substituir a foto existente.");
++            if (!temporary.renameTo(destination)) throw new IOException("Não foi possível concluir a cópia da foto para o projeto.");
++            return relative;
++        } finally {
++            if (temporary.exists()) temporary.delete();
++        }
 +    }
 +
 +    private void handleOcrActivityResult(int resultCode, Intent data) {
 +        String requestId = pendingOcrRequestId == null ? "" : pendingOcrRequestId;
 +        String text = "";
 +        String photoPath = "";
++        String facadePhotoPath = "";
 +        String error = "";
 +        try {
-+            if (resultCode != RESULT_OK || data == null) {
-+                throw new IOException("A captura OCR foi cancelada.");
-+            }
++            if (resultCode != RESULT_OK || data == null) throw new IOException("A captura OCR foi cancelada.");
 +            String returnedRequestId = data.getStringExtra("request_id");
-+            if (!requestId.equals(returnedRequestId)) {
-+                throw new IOException("A resposta recebida não corresponde à solicitação ativa.");
-+            }
++            if (!requestId.equals(returnedRequestId)) throw new IOException("A resposta recebida não corresponde à solicitação ativa.");
 +            text = data.getStringExtra("ocr_text");
 +            String uriString = data.getStringExtra("photo_uri");
-+            if (text == null || text.trim().isEmpty() || uriString == null) {
-+                throw new IOException("O app OCR não devolveu texto e foto.");
-+            }
-+            Uri photoUri = Uri.parse(uriString);
-+            if (!"content".equals(photoUri.getScheme())) {
-+                throw new IOException("A foto não foi devolvida por uma URI content:// segura.");
-+            }
-+            String authority = photoUri.getAuthority();
-+            if (!"br.com.embasa.qfieldocr.ocrfiles".equals(authority) &&
-+                !"br.com.embasa.qfieldocr.debug.ocrfiles".equals(authority)) {
-+                throw new IOException("A foto não veio do FileProvider do app OCR esperado.");
-+            }
++            if (text == null || text.trim().isEmpty() || uriString == null) throw new IOException("O app OCR não devolveu texto e foto do hidrômetro.");
++            photoPath = copyOcrPhoto(Uri.parse(uriString), pendingOcrRelativePhotoPath, "Fotos_hidrometro");
 +
-+            File root = new File(pendingOcrProjectHome).getCanonicalFile();
-+            String relative = pendingOcrRelativePhotoPath.replace('\\', '/');
-+            if (relative.startsWith("/") || relative.isEmpty()) {
-+                throw new IOException("O caminho relativo da foto é inválido.");
-+            }
-+            for (String part : relative.split("/")) {
-+                if (part.equals("..") || part.isEmpty()) {
-+                    throw new IOException("O caminho relativo da foto é inválido.");
++            String facadeUriString = data.getStringExtra("facade_photo_uri");
++            if (facadeUriString != null && !facadeUriString.trim().isEmpty()) {
++                try {
++                    facadePhotoPath = copyOcrPhoto(Uri.parse(facadeUriString), pendingOcrRelativeFacadePhotoPath, "Fotos_fachada");
++                } catch (Exception facadeError) {
++                    error = "Leitura e foto do hidrômetro recebidas; falha ao copiar a foto da fachada: " +
++                        (facadeError.getMessage() == null ? "erro desconhecido." : facadeError.getMessage());
 +                }
 +            }
-+            File destination = new File(root, relative).getCanonicalFile();
-+            if (!destination.getPath().startsWith(root.getPath() + File.separator)) {
-+                throw new IOException("O caminho da foto saiu da pasta do projeto.");
-+            }
-+            File parent = destination.getParentFile();
-+            if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
-+                throw new IOException("Não foi possível criar a pasta Fotos_hidrometro.");
-+            }
-+            File temporary = new File(parent, destination.getName() + ".part");
-+            try (InputStream input = getContentResolver().openInputStream(photoUri);
-+                 OutputStream output = new FileOutputStream(temporary)) {
-+                if (input == null) {
-+                    throw new IOException("Não foi possível ler a foto devolvida pelo app OCR.");
-+                }
-+                byte[] buffer = new byte[8192];
-+                int length;
-+                while ((length = input.read(buffer)) != -1) {
-+                    output.write(buffer, 0, length);
-+                }
-+            }
-+            if (temporary.length() == 0) {
-+                temporary.delete();
-+                throw new IOException("A foto recebida está vazia.");
-+            }
-+            if (destination.exists() && !destination.delete()) {
-+                temporary.delete();
-+                throw new IOException("Não foi possível substituir a foto existente.");
-+            }
-+            if (!temporary.renameTo(destination)) {
-+                temporary.delete();
-+                throw new IOException("Não foi possível concluir a cópia da foto para o projeto.");
-+            }
-+            photoPath = relative;
 +        } catch (Exception e) {
 +            error = e.getMessage() == null ? "Falha ao receber o resultado OCR." : e.getMessage();
 +        }
 +        clearPendingOcr();
-+        ocrResult(requestId, text == null ? "" : text, photoPath, error);
++        ocrResult(requestId, text == null ? "" : text, photoPath, facadePhotoPath, error);
 +    }
 +
      @Override
      public boolean onKeyDown(int keyCode, KeyEvent event) {
          if (handleVolumeKeys && (keyCode == KeyEvent.KEYCODE_VOLUME_UP ||
-@@ -1382,7 +1491,9 @@ public class QFieldActivity extends QtActivity {
+@@ -1382,7 +1493,9 @@ public class QFieldActivity extends QtActivity {
  
      protected void onActivityResult(int requestCode, int resultCode,
                                      Intent data) {
@@ -144,22 +146,22 @@ index e245f50..0d7a33f 100644
                  File file = new File(resourceTempFilePath);
                  String finalFilePath = QFieldUtils.replaceFilenameTags(
 diff --git a/src/core/platforms/android/qfandroidplatformutilities.cpp b/src/core/platforms/android/qfandroidplatformutilities.cpp
-index eb93e54..ce4f8b9 100644
+index eb93e54..db8094f 100644
 --- a/src/core/platforms/android/qfandroidplatformutilities.cpp
 +++ b/src/core/platforms/android/qfandroidplatformutilities.cpp
-@@ -598,6 +598,27 @@ QfViewStatus *QfAndroidPlatformUtilities::open( const QString &filePath, bool is
+@@ -598,6 +598,29 @@ QfViewStatus *QfAndroidPlatformUtilities::open( const QString &filePath, bool is
    return viewStatus;
  }
  
-+void QfAndroidPlatformUtilities::startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath )
++void QfAndroidPlatformUtilities::startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath, const QString &relativeFacadePhotoPath )
 +{
 +  if ( !mActivity.isValid() )
 +  {
-+    emit ocrResult( requestId, QString(), QString(), QObject::tr( "A atividade do QField não está disponível." ) );
++    emit ocrResult( requestId, QString(), QString(), QString(), QObject::tr( "A atividade do QField não está disponível." ) );
 +    return;
 +  }
 +
-+  runOnAndroidMainThread( [requestId, projectHome, relativePhotoPath] {
++  runOnAndroidMainThread( [requestId, projectHome, relativePhotoPath, relativeFacadePhotoPath] {
 +    const QJniObject activity = qtAndroidContext();
 +    if ( !activity.isValid() )
 +      return;
@@ -167,19 +169,21 @@ index eb93e54..ce4f8b9 100644
 +    const QJniObject requestIdJni = QJniObject::fromString( requestId );
 +    const QJniObject projectHomeJni = QJniObject::fromString( projectHome );
 +    const QJniObject relativePhotoPathJni = QJniObject::fromString( relativePhotoPath );
-+    activity.callMethod<void>( "startOcr", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
-+                               requestIdJni.object<jstring>(), projectHomeJni.object<jstring>(), relativePhotoPathJni.object<jstring>() );
++    const QJniObject relativeFacadePhotoPathJni = QJniObject::fromString( relativeFacadePhotoPath );
++    activity.callMethod<void>( "startOcr", "(Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V",
++                               requestIdJni.object<jstring>(), projectHomeJni.object<jstring>(),
++                               relativePhotoPathJni.object<jstring>(), relativeFacadePhotoPathJni.object<jstring>() );
 +  } );
 +}
 +
  void QfAndroidPlatformUtilities::requestStoragePermission() const
  {
    if ( !QSettings().value( QStringLiteral( "QField/storagePermissionChecked" ), false ).toBool() )
-@@ -914,6 +935,23 @@ JNIEXPORT void JNICALL JNI_FUNCTION_NAME( APP_PACKAGE_JNI_NAME, QFieldActivity,
+@@ -914,6 +937,23 @@ JNIEXPORT void JNICALL JNI_FUNCTION_NAME( APP_PACKAGE_JNI_NAME, QFieldActivity,
    return;
  }
  
-+JNIEXPORT void JNICALL JNI_FUNCTION_NAME( APP_PACKAGE_JNI_NAME, QFieldActivity, ocrResult )( JNIEnv *env, jobject obj, jstring requestId, jstring text, jstring photoPath, jstring errorMessage )
++JNIEXPORT void JNICALL JNI_FUNCTION_NAME( APP_PACKAGE_JNI_NAME, QFieldActivity, ocrResult )( JNIEnv *env, jobject obj, jstring requestId, jstring text, jstring photoPath, jstring facadePhotoPath, jstring errorMessage )
 +{
 +  if ( QfPlatformUtilities::instance() )
 +  {
@@ -191,7 +195,7 @@ index eb93e54..ce4f8b9 100644
 +      env->ReleaseStringUTFChars( value, chars );
 +      return result;
 +    };
-+    emit QfPlatformUtilities::instance()->ocrResult( toQString( requestId ), toQString( text ), toQString( photoPath ), toQString( errorMessage ) );
++    emit QfPlatformUtilities::instance()->ocrResult( toQString( requestId ), toQString( text ), toQString( photoPath ), toQString( facadePhotoPath ), toQString( errorMessage ) );
 +  }
 +  return;
 +}
@@ -200,46 +204,47 @@ index eb93e54..ce4f8b9 100644
  }
  #endif
 diff --git a/src/core/platforms/android/qfandroidplatformutilities.h b/src/core/platforms/android/qfandroidplatformutilities.h
-index 53b73ae..613bcc7 100644
+index 53b73ae..02d5322 100644
 --- a/src/core/platforms/android/qfandroidplatformutilities.h
 +++ b/src/core/platforms/android/qfandroidplatformutilities.h
 @@ -78,6 +78,8 @@ class QfAndroidPlatformUtilities : public QfPlatformUtilities
  
      void setHandleVolumeKeys( const bool handle ) override;
  
-+    void startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath ) override;
++    void startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath, const QString &relativeFacadePhotoPath ) override;
 +
      double systemFontPointSize() const override { return 16.0; }
  
      void uploadPendingAttachments( QfCloudConnection *connection ) const override;
 diff --git a/src/core/platforms/qfplatformutilities.cpp b/src/core/platforms/qfplatformutilities.cpp
-index 65499f7..9147961 100644
+index 65499f7..e29b062 100644
 --- a/src/core/platforms/qfplatformutilities.cpp
 +++ b/src/core/platforms/qfplatformutilities.cpp
-@@ -611,6 +611,13 @@ void QfPlatformUtilities::copyTextToClipboard( const QString &string ) const
+@@ -611,6 +611,14 @@ void QfPlatformUtilities::copyTextToClipboard( const QString &string ) const
    QGuiApplication::clipboard()->setText( string );
  }
  
-+void QfPlatformUtilities::startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath )
++void QfPlatformUtilities::startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath, const QString &relativeFacadePhotoPath )
 +{
 +  Q_UNUSED( requestId );
 +  Q_UNUSED( projectHome );
 +  Q_UNUSED( relativePhotoPath );
++  Q_UNUSED( relativeFacadePhotoPath );
 +}
 +
  QString QfPlatformUtilities::getTextFromClipboard() const
  {
    return QGuiApplication::clipboard()->text();
 diff --git a/src/core/platforms/qfplatformutilities.h b/src/core/platforms/qfplatformutilities.h
-index b1cb78b..7531b7c 100644
+index b1cb78b..67c348e 100644
 --- a/src/core/platforms/qfplatformutilities.h
 +++ b/src/core/platforms/qfplatformutilities.h
 @@ -322,6 +322,9 @@ class QFIELD_CORE_EXPORT QfPlatformUtilities : public QObject
       */
      Q_INVOKABLE virtual void copyTextToClipboard( const QString &string ) const;
  
-+    //! Opens the separate OCR app and returns its text and project-relative photo path.
-+    Q_INVOKABLE virtual void startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath );
++    //! Opens the separate OCR app and returns OCR text plus project-relative meter and optional facade photo paths.
++    Q_INVOKABLE virtual void startOcr( const QString &requestId, const QString &projectHome, const QString &relativePhotoPath, const QString &relativeFacadePhotoPath );
 +
      /**
       * Returns the current text from the system clipboard.
@@ -248,8 +253,8 @@ index b1cb78b..7531b7c 100644
      //! Emitted when a resource has been opened.
      void resourceCanceled( const QString &message );
  
-+    //! OCR app result after QField has copied the returned photo into the project folder.
-+    void ocrResult( const QString &requestId, const QString &text, const QString &photoPath, const QString &errorMessage );
++    //! OCR app result after QField has copied the returned photos into the project folder.
++    void ocrResult( const QString &requestId, const QString &text, const QString &photoPath, const QString &facadePhotoPath, const QString &errorMessage );
 +
    private:
      void copySampleProjects();
