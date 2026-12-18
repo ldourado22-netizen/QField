@@ -48,21 +48,41 @@ jobs:
           sed -i 's/"tools" //' .docker/android_dev/Dockerfile
           python3 - <<'PY'
           from pathlib import Path
-          p = Path("vcpkg/ports/arrow/portfile.cmake")
-          s = p.read_text()
-          marker = 'if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_MINGW)'
+
+          # Garante que Ninja seja instalado e verificado dentro do container Android.
+          dockerfile = Path(".docker/android_dev/Dockerfile")
+          docker_text = dockerfile.read_text()
+          docker_marker = "apt-get -y --no-install-recommends install $APT_PACKAGES"
+          ninja_setup = (
+              docker_marker
+              + "\napt-get -y --no-install-recommends install ninja-build"
+              + "\ncommand -v ninja"
+              + "\nninja --version"
+          )
+
+          if "ninja --version" not in docker_text:
+              if docker_marker not in docker_text:
+                  raise SystemExit("Não encontrei o ponto de instalação dos pacotes no Dockerfile")
+              dockerfile.write_text(docker_text.replace(docker_marker, ninja_setup, 1))
+
+          # Mantém o ajuste do Arrow para Android.
+          portfile = Path("vcpkg/ports/arrow/portfile.cmake")
+          text = portfile.read_text()
+          marker = "if(VCPKG_TARGET_IS_WINDOWS AND NOT VCPKG_TARGET_IS_MINGW)"
           addition = '''if(VCPKG_TARGET_IS_ANDROID)
               # Avoid the NDK 28 Clang 19 crash compiling Arrow SVE runtime kernels.
               list(APPEND FEATURE_OPTIONS "-DARROW_RUNTIME_SIMD_LEVEL=NONE")
           endif()
 
           '''
-          if addition not in s:
-              if marker not in s:
+
+          if addition not in text:
+              if marker not in text:
                   raise SystemExit("Could not locate Arrow portfile insertion point")
-              s = s.replace(marker, addition + marker, 1)
-              p.write_text(s)
-          print("Arrow Android runtime SVE disabled; default ARM NEON remains enabled.")
+              text = text.replace(marker, addition + marker, 1)
+              portfile.write_text(text)
+
+          print("Ninja verificado no Dockerfile; Arrow Android runtime SVE desabilitado.")
           PY
 
       - name: Build QField APK
