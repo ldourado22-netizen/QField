@@ -70,7 +70,7 @@ jobs:
           # e ANTES de o toolchain executar a instalação das dependências.
           toolchain = Path("cmake/VcpkgToolchain.cmake")
           toolchain_text = toolchain.read_text()
-          marker = "  FetchContent_MakeAvailable(vcpkg)\\n"
+          marker = "  FetchContent_MakeAvailable(vcpkg)"
           addition = """  FetchContent_MakeAvailable(vcpkg)
 
           # Work around SSL failures from mirrors.edge.kernel.org on GitHub runners.
