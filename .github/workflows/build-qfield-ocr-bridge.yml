@@ -65,18 +65,31 @@ jobs:
                   raise SystemExit("Não encontrei o ponto de instalação dos pacotes no Dockerfile")
               dockerfile.write_text(docker_text.replace(docker_marker, ninja_setup, 1))
 
-          # Corrige a origem do util-linux usada pelo port libmount do vcpkg.
-          # O mirror mirrors.edge.kernel.org falhou no runner com erro SSL 35.
-          libmount_port = Path("vcpkg/ports/libmount/portfile.cmake")
-          if libmount_port.exists():
-              libmount_text = libmount_port.read_text()
-              libmount_text = libmount_text.replace(
-                  "https://mirrors.edge.kernel.org/pub/linux/utils",
-                  "https://cdn.kernel.org/pub/linux/utils",
-              )
-              libmount_port.write_text(libmount_text)
-          else:
-              raise SystemExit("Não encontrei vcpkg/ports/libmount/portfile.cmake")
+          # O VCPKG é baixado pelo FetchContent durante a configuração do CMake.
+          # Corrige o mirror do libmount no portfile DEPOIS do download do VCPKG
+          # e ANTES de o toolchain executar a instalação das dependências.
+          toolchain = Path("cmake/VcpkgToolchain.cmake")
+          toolchain_text = toolchain.read_text()
+          marker = "  FetchContent_MakeAvailable(vcpkg)\\n"
+          addition = """  FetchContent_MakeAvailable(vcpkg)
+
+          # Work around SSL failures from mirrors.edge.kernel.org on GitHub runners.
+          set(_LIBMOUNT_PORTFILE "${FETCHCONTENT_BASE_DIR}/vcpkg-src/ports/libmount/portfile.cmake")
+          if(EXISTS "${_LIBMOUNT_PORTFILE}")
+            file(READ "${_LIBMOUNT_PORTFILE}" _LIBMOUNT_TEXT)
+            string(REPLACE
+              "https://mirrors.edge.kernel.org/pub/linux/utils"
+              "https://cdn.kernel.org/pub/linux/utils"
+              _LIBMOUNT_TEXT "${_LIBMOUNT_TEXT}")
+            file(WRITE "${_LIBMOUNT_PORTFILE}" "${_LIBMOUNT_TEXT}")
+          else()
+            message(FATAL_ERROR "VCPKG libmount portfile not found: ${_LIBMOUNT_PORTFILE}")
+          endif()
+          """
+          if "Work around SSL failures from mirrors.edge.kernel.org" not in toolchain_text:
+              if marker not in toolchain_text:
+                  raise SystemExit("Não encontrei FetchContent_MakeAvailable(vcpkg) em VcpkgToolchain.cmake")
+              toolchain.write_text(toolchain_text.replace(marker, addition, 1))
 
           # Mantém o ajuste do Arrow para Android.
           portfile = Path("vcpkg/ports/arrow/portfile.cmake")
