@@ -24,7 +24,7 @@ jobs:
           docker-images: true
           preinstalled-runtimes: false
           swap-storage: false
-          
+
       - name: Checkout workflow and OCR patch
         uses: actions/checkout@v4
 
@@ -123,15 +123,27 @@ jobs:
       - name: Collect APK output
         shell: bash
         run: |
+          set -euo pipefail
           mkdir -p qfield/artifacts
-          DEBUG_APK="$(find qfield/build-arm64-android -type f -path '*/outputs/apk/debug/*.apk' -print -quit)"
+
+          DEBUG_APK="$(sudo find qfield/build-arm64-android \
+            -type f \
+            -path '*/outputs/apk/debug/*.apk' \
+            -print -quit 2>/dev/null || true)"
+
           if [ -z "$DEBUG_APK" ]; then
-            echo "APK debug não encontrado. APKs produzidos, se houver:"
-            find qfield/build-arm64-android -type f -name '*.apk' -print || true
-            echo "Confira os logs da etapa Build QField APK."
+            echo "APK de debug não encontrado no caminho esperado."
+            echo "Arquivos APK encontrados no diretório de build:"
+            sudo find qfield/build-arm64-android \
+              -type f \
+              -name '*.apk' \
+              -print 2>/dev/null || true
             exit 1
           fi
-          cp "$DEBUG_APK" qfield/artifacts/QField-OCR-Bridge-arm64-debug.apk
+
+          sudo install -m 0644 "$DEBUG_APK" \
+            qfield/artifacts/QField-OCR-Bridge-arm64-debug.apk
+
           ls -lh qfield/artifacts
 
       - name: Upload APK artifact
