@@ -65,6 +65,19 @@ jobs:
                   raise SystemExit("Não encontrei o ponto de instalação dos pacotes no Dockerfile")
               dockerfile.write_text(docker_text.replace(docker_marker, ninja_setup, 1))
 
+          # Corrige a origem do util-linux usada pelo port libmount do vcpkg.
+          # O mirror mirrors.edge.kernel.org falhou no runner com erro SSL 35.
+          libmount_port = Path("vcpkg/ports/libmount/portfile.cmake")
+          if libmount_port.exists():
+              libmount_text = libmount_port.read_text()
+              libmount_text = libmount_text.replace(
+                  "https://mirrors.edge.kernel.org/pub/linux/utils",
+                  "https://cdn.kernel.org/pub/linux/utils",
+              )
+              libmount_port.write_text(libmount_text)
+          else:
+              raise SystemExit("Não encontrei vcpkg/ports/libmount/portfile.cmake")
+
           # Mantém o ajuste do Arrow para Android.
           portfile = Path("vcpkg/ports/arrow/portfile.cmake")
           text = portfile.read_text()
