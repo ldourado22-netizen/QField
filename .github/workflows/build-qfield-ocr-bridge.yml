@@ -85,8 +85,21 @@ jobs:
           print("Ninja verificado no Dockerfile; Arrow Android runtime SVE desabilitado.")
           PY
 
+      - name: Create vcpkg cache directory
+        run: mkdir -p .cache/vcpkg
+
+      - name: Cache vcpkg binaries
+        uses: actions/cache@v4
+        with:
+          path: .cache/vcpkg
+          key: vcpkg-arm64-android-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: |
+            vcpkg-arm64-android-
+
       - name: Build QField APK
         working-directory: qfield
+        env:
+          CACHE_DIR: ${{ github.workspace }}/.cache/vcpkg
         run: triplet=arm64-android ./scripts/build.sh
 
       - name: Diagnose dependency build failure
