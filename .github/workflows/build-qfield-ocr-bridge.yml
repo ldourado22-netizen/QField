@@ -41,6 +41,68 @@ jobs:
           git -C qfield apply --check ../qfield-4.4.1-ocr-bridge.patch
           git -C qfield apply ../qfield-4.4.1-ocr-bridge.patch
 
+      - name: Fix numeric field editing (no thousands grouping)
+        working-directory: qfield
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          base = Path("src/gui/qml/editorwidgets/QfEditorWidgetBase.qml")
+          text = base.read_text()
+          anchor = """  function parseNumberToLocaleString(number, precision) {
+"""
+          helper = """  // Format a number for an active editor without inserting thousands separators.
+          // Keep the locale decimal separator, but preserve every entered digit.
+          function formatNumberForEditing(value) {
+            if (value === null || value === undefined || value === '') {
+              return '';
+            }
+            const rawValue = String(value);
+            const decimalPoint = Qt.locale().decimalPoint;
+            return decimalPoint === '.' ? rawValue : rawValue.replace('.', decimalPoint);
+          }
+
+"""
+          if "function formatNumberForEditing(value)" not in text:
+            if anchor not in text:
+              raise SystemExit("Could not find insertion point in QfEditorWidgetBase.qml")
+            text = text.replace(anchor, helper + anchor, 1)
+            base.write_text(text)
+
+          text_edit = Path("src/gui/qml/editorwidgets/QfEditorWidgetTextEdit.qml")
+          text = text_edit.read_text()
+          old = """        const parsedValue = parseValueToNumber(value);
+        return parseNumberToLocaleString(parsedValue, -1);
+"""
+          new = """        return formatNumberForEditing(value);
+"""
+          if old in text:
+            text = text.replace(old, new, 1)
+            text_edit.write_text(text)
+          elif "return formatNumberForEditing(value);" not in text:
+            raise SystemExit("Could not find numeric display formatting in QfEditorWidgetTextEdit.qml")
+
+          range_file = Path("src/gui/qml/editorwidgets/QfEditorWidgetRange.qml")
+          text = range_file.read_text()
+          old = """          const parsedValue = parseValueToNumber(value);
+          return parseNumberToLocaleString(parsedValue, activeFocus ? -1 : rangeItem.precision);
+"""
+          new = """          if (activeFocus) {
+            return formatNumberForEditing(value);
+          }
+          const parsedValue = parseValueToNumber(value);
+          return parseNumberToLocaleString(parsedValue, rangeItem.precision);
+"""
+          if old in text:
+            text = text.replace(old, new, 1)
+            range_file.write_text(text)
+          elif "return formatNumberForEditing(value);" not in text:
+            raise SystemExit("Could not find active numeric display formatting in QfEditorWidgetRange.qml")
+
+          print("Numeric editors updated: no thousands grouping while editing; locale decimal separator preserved.")
+          PY
+
       - name: Prepare Docker build for current Android SDK packages
         working-directory: qfield
         run: |
