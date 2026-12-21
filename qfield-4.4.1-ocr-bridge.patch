@@ -263,7 +263,7 @@ index b1cb78b..67c348e 100644
 diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml b/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
 --- a/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
 +++ b/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
-@@ -48,6 +48,16 @@ Item {
+@@ -48,6 +48,17 @@ Item {
      return parsedValue;
    }
  
