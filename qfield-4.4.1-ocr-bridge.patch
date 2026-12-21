@@ -259,3 +259,53 @@ index b1cb78b..67c348e 100644
    private:
      void copySampleProjects();
  
+
+diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml b/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
+--- a/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
++++ b/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
+@@ -48,6 +48,16 @@ Item {
+     return parsedValue;
+   }
+ 
++  // Keep numeric input ungrouped while the user is editing a field.
++  // Only translate the decimal separator to the current locale.
++  function formatNumberForEditing(value) {
++    if (value === null || value === undefined || value === '') {
++      return '';
++    }
++    const rawValue = String(value);
++    const decimalPoint = Qt.locale().decimalPoint;
++    return decimalPoint === '.' ? rawValue : rawValue.replace('.', decimalPoint);
++  }
++
+   function parseNumberToLocaleString(number, precision) {
+     const parsedNumber = parseFloat(number);
+     if (isNaN(parsedNumber)) {
+diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetTextEdit.qml b/src/gui/qml/editorwidgets/QfEditorWidgetTextEdit.qml
+--- a/src/gui/qml/editorwidgets/QfEditorWidgetTextEdit.qml
++++ b/src/gui/qml/editorwidgets/QfEditorWidgetTextEdit.qml
+@@ -104,8 +104,7 @@ QfEditorWidgetBase {
+       }
+ 
+       if (validator !== null) {
+-        const parsedValue = parseValueToNumber(value);
+-        return parseNumberToLocaleString(parsedValue, -1);
++        return formatNumberForEditing(value);
+       } else {
+         return value;
+       }
+diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml b/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml
+--- a/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml
++++ b/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml
+@@ -137,7 +137,10 @@ QfEditorWidgetBase {
+           }
+ 
+           const parsedValue = parseValueToNumber(value);
+-          return parseNumberToLocaleString(parsedValue, activeFocus ? -1 : rangeItem.precision);
++          if (activeFocus) {
++            return formatNumberForEditing(parsedValue);
++          }
++          return parseNumberToLocaleString(parsedValue, rangeItem.precision);
+         }
+       }
+ 
