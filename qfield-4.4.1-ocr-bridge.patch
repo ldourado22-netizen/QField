@@ -23,7 +23,7 @@ index e245f50..d1999f5 100644
  
      private Intent projectIntent;
      private Intent qfieldIntent;
-@@ -200,71 +207,129 @@ public class QFieldActivity extends QtActivity {
+@@ -200,6 +207,129 @@ public class QFieldActivity extends QtActivity {
          }
      }
  
@@ -55,71 +55,71 @@ index e245f50..d1999f5 100644
 +    }
 +
 +    /** Copies a FileProvider URI to a unique, non-overwriting project-relative destination. */
-    private String copyOcrPhoto(Uri photoUri, String relativePath, String folderLabel) throws IOException {
-        if (!"content".equals(photoUri.getScheme())) {
-            throw new IOException("A foto não foi devolvida por uma URI content:// segura.");
-        }
-        String authority = photoUri.getAuthority();
-        if (!"br.com.embasa.qfieldocr.ocrfiles".equals(authority) &&
-            !"br.com.embasa.qfieldocr.debug.ocrfiles".equals(authority)) {
-            throw new IOException("A foto não veio do FileProvider do app OCR esperado.");
-        }
-
-        File root = new File(pendingOcrProjectHome).getCanonicalFile();
-        String relative = relativePath.replace('\\', '/');
-        if (relative.startsWith("/") || relative.isEmpty()) {
-            throw new IOException("O caminho relativo da foto é inválido.");
-        }
-        for (String part : relative.split("/")) {
-            if (part.equals("..") || part.isEmpty()) {
-                throw new IOException("O caminho relativo da foto é inválido.");
-            }
-        }
-
-        int lastSlash = relative.lastIndexOf('/');
-        String relativeDirectory = lastSlash >= 0 ? relative.substring(0, lastSlash + 1) : "";
-        String requestedName = relative.substring(lastSlash + 1);
-        int extensionStart = requestedName.lastIndexOf('.');
-        String extension = extensionStart > 0 ? requestedName.substring(extensionStart) : ".jpg";
-
-        // Millisecond timestamp makes files easy to sort; UUID adds collision resistance.
-        String timestamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US)
-            .format(new java.util.Date());
-        String uniqueName = "OCR_" + timestamp + "_" +
-            java.util.UUID.randomUUID().toString().replace("-", "") + extension;
-        String uniqueRelativePath = relativeDirectory + uniqueName;
-
-        File destination = new File(root, uniqueRelativePath).getCanonicalFile();
-        if (!destination.getPath().startsWith(root.getPath() + File.separator)) {
-            throw new IOException("O caminho da foto saiu da pasta do projeto.");
-        }
-        File parent = destination.getParentFile();
-        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
-            throw new IOException("Não foi possível criar a pasta " + folderLabel + ".");
-        }
-
-        // createNewFile() atomically reserves the name and never overwrites an existing photo.
-        if (!destination.createNewFile()) {
-            throw new IOException("Já existe um arquivo com o identificador gerado; capture novamente.");
-        }
-        boolean copied = false;
-        try {
-            try (InputStream input = getContentResolver().openInputStream(photoUri);
-                 OutputStream output = new FileOutputStream(destination, false)) {
-                if (input == null) throw new IOException("Não foi possível ler a foto devolvida pelo app OCR.");
-                byte[] buffer = new byte[8192];
-                int length;
-                while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
-            }
-            if (destination.length() == 0) throw new IOException("A foto recebida está vazia.");
-            copied = true;
-            return uniqueRelativePath;
-        } finally {
-            if (!copied && destination.exists()) destination.delete();
-        }
-    }
-
-    private void handleOcrActivityResult(int resultCode, Intent data) {
++    private String copyOcrPhoto(Uri photoUri, String relativePath, String folderLabel) throws IOException {
++        if (!"content".equals(photoUri.getScheme())) {
++            throw new IOException("A foto não foi devolvida por uma URI content:// segura.");
++        }
++        String authority = photoUri.getAuthority();
++        if (!"br.com.embasa.qfieldocr.ocrfiles".equals(authority) &&
++            !"br.com.embasa.qfieldocr.debug.ocrfiles".equals(authority)) {
++            throw new IOException("A foto não veio do FileProvider do app OCR esperado.");
++        }
++
++        File root = new File(pendingOcrProjectHome).getCanonicalFile();
++        String relative = relativePath.replace('\\', '/');
++        if (relative.startsWith("/") || relative.isEmpty()) {
++            throw new IOException("O caminho relativo da foto é inválido.");
++        }
++        for (String part : relative.split("/")) {
++            if (part.equals("..") || part.isEmpty()) {
++                throw new IOException("O caminho relativo da foto é inválido.");
++            }
++        }
++
++        int lastSlash = relative.lastIndexOf('/');
++        String relativeDirectory = lastSlash >= 0 ? relative.substring(0, lastSlash + 1) : "";
++        String requestedName = relative.substring(lastSlash + 1);
++        int extensionStart = requestedName.lastIndexOf('.');
++        String extension = extensionStart > 0 ? requestedName.substring(extensionStart) : ".jpg";
++
++        // Millisecond timestamp makes files easy to sort; UUID adds collision resistance.
++        String timestamp = new java.text.SimpleDateFormat("yyyyMMdd_HHmmss_SSS", java.util.Locale.US)
++            .format(new java.util.Date());
++        String uniqueName = "OCR_" + timestamp + "_" +
++            java.util.UUID.randomUUID().toString().replace("-", "") + extension;
++        String uniqueRelativePath = relativeDirectory + uniqueName;
++
++        File destination = new File(root, uniqueRelativePath).getCanonicalFile();
++        if (!destination.getPath().startsWith(root.getPath() + File.separator)) {
++            throw new IOException("O caminho da foto saiu da pasta do projeto.");
++        }
++        File parent = destination.getParentFile();
++        if (parent == null || (!parent.isDirectory() && !parent.mkdirs())) {
++            throw new IOException("Não foi possível criar a pasta " + folderLabel + ".");
++        }
++
++        // createNewFile() atomically reserves the name and never overwrites an existing photo.
++        if (!destination.createNewFile()) {
++            throw new IOException("Já existe um arquivo com o identificador gerado; capture novamente.");
++        }
++        boolean copied = false;
++        try {
++            try (InputStream input = getContentResolver().openInputStream(photoUri);
++                 OutputStream output = new FileOutputStream(destination, false)) {
++                if (input == null) throw new IOException("Não foi possível ler a foto devolvida pelo app OCR.");
++                byte[] buffer = new byte[8192];
++                int length;
++                while ((length = input.read(buffer)) != -1) output.write(buffer, 0, length);
++            }
++            if (destination.length() == 0) throw new IOException("A foto recebida está vazia.");
++            copied = true;
++            return uniqueRelativePath;
++        } finally {
++            if (!copied && destination.exists()) destination.delete();
++        }
++    }
++
+++    private void handleOcrActivityResult(int resultCode, Intent data) {
 +        String requestId = pendingOcrRequestId == null ? "" : pendingOcrRequestId;
 +        String text = "";
 +        String photoPath = "";
