@@ -119,7 +119,7 @@ index e245f50..d1999f5 100644
 +        }
 +    }
 +
-++    private void handleOcrActivityResult(int resultCode, Intent data) {
++    private void handleOcrActivityResult(int resultCode, Intent data) {
 +        String requestId = pendingOcrRequestId == null ? "" : pendingOcrRequestId;
 +        String text = "";
 +        String photoPath = "";
