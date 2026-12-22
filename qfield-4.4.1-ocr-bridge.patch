@@ -268,7 +268,7 @@ index b1cb78b..67c348e 100644
      /**
       * Returns the current text from the system clipboard.
       */
-@@ -376,7 +379,10 @@ class QFIELD_CORE_EXPORT QfPlatformUtilities : public QObject
+@@ -376,6 +379,9 @@ class QFIELD_CORE_EXPORT QfPlatformUtilities : public QObject
      //! Emitted when a resource has been opened.
      void resourceCanceled( const QString &message );
  
@@ -278,7 +278,6 @@ index b1cb78b..67c348e 100644
    private:
      void copySampleProjects();
  
-
 diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml b/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
 --- a/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
 +++ b/src/gui/qml/editorwidgets/QfEditorWidgetBase.qml
@@ -316,7 +315,7 @@ diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetTextEdit.qml b/src/gui/qml/
 diff --git a/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml b/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml
 --- a/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml
 +++ b/src/gui/qml/editorwidgets/QfEditorWidgetRange.qml
-@@ -137,8 +137,11 @@ QfEditorWidgetBase {
+@@ -137,7 +137,10 @@ QfEditorWidgetBase {
            }
  
            const parsedValue = parseValueToNumber(value);
